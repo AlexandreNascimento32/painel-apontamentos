@@ -119,6 +119,11 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--soft)}
 .p-Na{background:color-mix(in srgb,var(--prod) 18%,transparent);color:var(--prod)}
 .p-Ab{background:var(--err-bg);color:var(--err)}
 .p-At{background:var(--warn-bg);color:var(--warn)}
+.opcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.opc{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--soft)}
+.opc .v{font-family:var(--f-display);font-weight:600;font-size:1.6rem;line-height:1.1;font-variant-numeric:tabular-nums;margin:4px 0}
+.opc .s{font-size:.78rem;color:var(--muted);margin-top:6px}
+#tblOps tr.sel td{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .st-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
 td.st{white-space:nowrap}
 #tblOps td,#tblOps th{padding:7px 6px}
@@ -167,6 +172,10 @@ td.st{white-space:nowrap}
         <div class="cal-note">O número em cada dia é a quantidade de erros de apontamento marcados pela Qualidade. Contorno laranja = feriado.</div>
       </div>
       <div class="box">
+        <div class="lbl" style="margin-bottom:8px">Operadores</div>
+        <div class="mlist" id="olist"></div>
+      </div>
+      <div class="box">
         <div class="lbl" style="margin-bottom:8px">Máquinas</div>
         <div class="mlist" id="mlist"></div>
       </div>
@@ -179,6 +188,12 @@ td.st{white-space:nowrap}
           <span class="lbl" id="ctxDate"></span>
         </div>
         <div class="kpis" id="kpis"></div>
+      </section>
+
+      <section class="box" id="secOpCard" hidden>
+        <div class="sec-h"><h2 id="opCardTitle">Status do operador</h2><span id="opCardPill"></span></div>
+        <div class="opcards" id="opCards"></div>
+        <p class="note" id="opCardNote"></p>
       </section>
 
       <section class="box" id="secMachines">
@@ -263,11 +278,11 @@ const machines=[...D.audited,...Object.keys(D.caps).filter(m=>!AUD.has(m))];
 const days=[...new Set(rows.map(r=>r.d))].sort();
 const errByDay={};errs.forEach(e=>{if(e.sev==='Erro')errByDay[e.d]=(errByDay[e.d]||0)+1});
 
-const st={day:days[days.length-1],m:'all',period:'day',sev:'all',grp:'cls'};
-try{const s=JSON.parse(localStorage.getItem('apont-st')||'{}');if(days.includes(s.day))st.day=s.day;if(s.m&&(s.m==='all'||machines.includes(s.m)))st.m=s.m;if(s.period)st.period=s.period}catch(e){}
-const save=()=>{try{localStorage.setItem('apont-st',JSON.stringify({day:st.day,m:st.m,period:st.period}))}catch(e){}};
+const st={day:days[days.length-1],m:'all',op:'all',period:'day',sev:'all',grp:'cls'};
+try{const s=JSON.parse(localStorage.getItem('apont-st')||'{}');if(days.includes(s.day))st.day=s.day;if(s.m&&(s.m==='all'||machines.includes(s.m)))st.m=s.m;if(s.period)st.period=s.period;if(s.op&&(s.op==='all'||rows.some(r=>r.op===s.op)))st.op=s.op}catch(e){}
+const save=()=>{try{localStorage.setItem('apont-st',JSON.stringify({day:st.day,m:st.m,op:st.op,period:st.period}))}catch(e){}};
 
-function inScope(x,useMachine=true){return (st.period==='month'||x.d===st.day)&&(!useMachine||st.m==='all'||x.m===st.m)}
+function inScope(x,useMachine=true,useOp=true){return (st.period==='month'||x.d===st.day)&&(!useMachine||st.m==='all'||x.m===st.m)&&(!useOp||st.op==='all'||x.op===st.op)}
 
 function renderCal(){
   const first=new Date(2026,10,1).getDay();let h=WD.map(w=>`<div class="dw">${w[0]}</div>`).join('');
@@ -308,6 +323,18 @@ const SETUPS=(()=>{const out=[],open={};rows.slice().sort((a,b)=>a.m.localeCompa
   if(r.tipo==='Acerto'){if(o&&(!r.serv||r.serv===o.serv)){o.h+=r.h}else{const s={m:r.m,d:r.d,ini:r.ini,serv:r.serv,h:r.h,op:r.op};out.push(s);open[r.m]=s}}
   else if(r.tipo==='Produção')open[r.m]=null});return out})();
 
+function opStats(){
+  const R0=rows.filter(r=>inScope(r,true,false)&&!r.excl), E0=errs.filter(e=>inScope(e,true,false)), S0=SETUPS.filter(s=>inScope(s,true,false));
+  const ops={};R0.forEach(r=>{(ops[r.op]=ops[r.op]||[]).push(r)});
+  const eo={};E0.forEach(e=>{if(e.sev==='Erro')eo[e.op]=(eo[e.op]||0)+1});
+  const list=Object.entries(ops).filter(([o])=>o!=='Não identificado').map(([o,rs])=>{const g=agg(rs);const t=g.prod+g.ac+g.ocio;const ss=S0.filter(s=>s.op===o);return {o,rs,g,t,ms:[...new Set(rs.map(r=>r.m))],eff:effOf(rs),pOc:t?g.ocio/t:0,pPr:t?g.prod/t:0,su:{n:ss.length,h:ss.reduce((x,s)=>x+s.h,0)},err:eo[o]||0,rate:rs.length?(eo[o]||0)/rs.length*100:0}});
+  const T=list.reduce((a,x)=>a+x.t,0),avgOc=T?list.reduce((a,x)=>a+x.g.ocio,0)/T:0;const N=list.reduce((a,x)=>a+x.rs.length,0),avgRate=N?list.reduce((a,x)=>a+x.err,0)/N*100:0;
+  const lvl={Na:0,At:1,Ab:2};
+  list.forEach(x=>{x.cEf=x.eff==null?null:x.eff>=META?'Na':x.eff>=META-0.15?'At':'Ab';x.cOc=x.pOc>avgOc+0.15?'Ab':x.pOc>avgOc+0.05?'At':'Na';x.cEr=x.rate>avgRate*2&&x.err>=3?'Ab':x.rate>avgRate&&x.err>=2?'At':'Na';
+    x.st=[x.cEf,x.cOc,x.cEr].filter(Boolean).reduce((a,b)=>lvl[b]>lvl[a]?b:a,'Na')});
+  list.sort((a,b)=>lvl[b.st]-lvl[a.st]||(a.eff??9)-(b.eff??9));
+  return {list,avgOc,avgRate,lvl};
+}
 function render(){
   save();
   $('pDay').setAttribute('aria-pressed',st.period==='day');$('pMonth').setAttribute('aria-pressed',st.period==='month');
@@ -316,7 +343,7 @@ function render(){
   const R=rows.filter(r=>inScope(r)), E=errs.filter(e=>inScope(e));
   const dt=new Date(st.day+'T12:00');
   const dateLbl=st.period==='month'?`Mês inteiro · ${days.length} dias com apontamento`:`${WD[dt.getDay()]}, ${dt.getDate()} de novembro de 2026`;
-  $('ctxTitle').textContent=st.m==='all'?'Todas as máquinas':st.m;const jr=st.m!=='all'&&D.jor&&D.jor[st.m];const isHol=st.period==='day'&&(D.hol||[]).includes(st.day);$('ctxDate').textContent=dateLbl+(isHol?' · feriado':'')+(jr?' · jornada '+jr.replace('/','–'):'');
+  $('ctxTitle').textContent=st.op!=='all'?st.op+(st.m!=='all'?' · '+st.m:''):(st.m==='all'?'Todas as máquinas':st.m);const jr=st.m!=='all'&&D.jor&&D.jor[st.m];const isHol=st.period==='day'&&(D.hol||[]).includes(st.day);$('ctxDate').textContent=dateLbl+(isHol?' · feriado':'')+(jr?' · jornada '+jr.replace('/','–'):'');
   const a=agg(R);const tot=a.prod+a.ocio+a.ac;const nE=E.filter(e=>e.sev==='Erro').length,nA=E.length-nE;
   const pct=x=>tot?Math.round(x/tot*100)+'% do tempo':'—';
   const cap=st.m!=='all'&&D.caps[st.m]?D.caps[st.m]:null;
@@ -356,7 +383,7 @@ function render(){
   // timeline (day only)
   $('secTimeline').hidden=st.period!=='day';
   if(st.period==='day'){
-    const dayR=rows.filter(r=>r.d===st.day);const ms=(st.m==='all'?machines:[st.m]).filter(m=>dayR.some(r=>r.m===m));
+    const dayR=rows.filter(r=>r.d===st.day&&(st.op==='all'||r.op===st.op));const ms=(st.m==='all'?machines:[st.m]).filter(m=>dayR.some(r=>r.m===m));
     const toMin=t=>{const[a,b]=t.split(':').map(Number);return a*60+b};
     let lo=24*60,hi=0;dayR.forEach(r=>{lo=Math.min(lo,toMin(r.ini));hi=Math.max(hi,r.fim?toMin(r.fim):toMin(r.ini))});
     lo=Math.floor(lo/60)*60;hi=Math.min(24*60,Math.ceil(hi/60)*60);if(hi<=lo)hi=lo+60;const span=hi-lo;
@@ -397,23 +424,35 @@ function render(){
   $('tblErrs').innerHTML=EL.length?'<thead><tr><th>Data</th><th>Horário</th><th>Máquina</th><th>Operador</th><th>Nível</th><th>Erro</th><th>Apontamento</th><th>Observação da Qualidade</th><th>Ajuste feito</th></tr></thead><tbody>'+EL.map(e=>`<tr><td class="mono">${e.d.slice(8)}/11</td><td class="mono">${e.ini}${e.fim?'–'+e.fim:''}</td><td>${esc(e.m)}</td><td>${esc(e.op)}</td><td><span class="pill p-${e.sev}">${e.sev}</span></td><td>${esc(e.t)}</td><td>${esc(e.tipo)} · ${esc(e.mot)}${e.lan&&e.lan!=='Linha criada'?` <span class="mono" style="color:var(--muted)">#${esc(e.lan)}</span>`:''}</td><td class="obs">${esc(e.obs)||'—'}</td><td>${e.trat?`<span class="pill p-Ok">Ajustado</span> <span class="obs">${esc(e.trat)}</span>`:'<span class="obs">—</span>'}</td></tr>`).join('')+'</tbody>':`<tr><td><div class="empty">${notAud?'Esta máquina não tem aba de auditoria na planilha.':'Nenhum erro de apontamento neste período.'}</div></td></tr>`;
 
   // operadores
-  {const ops={};R.forEach(r=>{if(r.excl)return;(ops[r.op]=ops[r.op]||[]).push(r)});
-   const eo={};E.forEach(e=>{if(e.sev==='Erro')eo[e.op]=(eo[e.op]||0)+1});
-   let list=Object.entries(ops).filter(([o])=>o!=='Não identificado').map(([o,rs])=>{const g=agg(rs);const t=g.prod+g.ac+g.ocio;const ss=S.filter(s=>s.op===o);const su={n:ss.length,h:ss.reduce((x,s)=>x+s.h,0)};return {o,rs,g,t,ms:[...new Set(rs.map(r=>r.m))],eff:effOf(rs),pOc:t?g.ocio/t:0,pPr:t?g.prod/t:0,su,err:eo[o]||0,rate:rs.length?(eo[o]||0)/rs.length*100:0}});
-   const T=list.reduce((a,x)=>a+x.t,0),avgOc=T?list.reduce((a,x)=>a+x.g.ocio,0)/T:0;const N=list.reduce((a,x)=>a+x.rs.length,0),avgRate=N?list.reduce((a,x)=>a+x.err,0)/N*100:0;
-   const lvl={Na:0,At:1,Ab:2};
-   list.forEach(x=>{let s=[];
-     if(x.eff!=null)s.push(x.eff>=META?'Na':x.eff>=META-0.15?'At':'Ab');
-     s.push(x.pOc>avgOc+0.15?'Ab':x.pOc>avgOc+0.05?'At':'Na');
-     s.push(x.rate>avgRate*2&&x.err>=3?'Ab':x.rate>avgRate&&x.err>=2?'At':'Na');
-     x.st=s.reduce((a,b)=>lvl[b]>lvl[a]?b:a,'Na')});
-   list.sort((a,b)=>lvl[b.st]-lvl[a.st]||(a.eff??9)-(b.eff??9));
+  {const OS=opStats();const {list,avgOc,avgRate,lvl}=OS;
    const stP=s=>`<span class="pill p-${s}">${{Na:'Dentro',At:'Atenção',Ab:'Crítico'}[s]}</span>`;
-   const ocC=x=>x.pOc>avgOc+0.15?'Ab':x.pOc>avgOc+0.05?'At':'Na', erC=x=>x.rate>avgRate*2&&x.err>=3?'Ab':x.rate>avgRate&&x.err>=2?'At':'Na';
    const dot=c=>`<i class="st-dot" style="background:${{Na:'var(--prod)',At:'var(--warn)',Ab:'var(--err)'}[c]}"></i>`;
-   $('opsScope').textContent=(st.period==='month'?'Mês':'Dia')+' · '+(st.m==='all'?'todas as máquinas':st.m);
-   $('tblOps').innerHTML=list.length?'<thead><tr><th>Status</th><th>Operador</th><th>Máquinas</th><th class="num">Horas apontadas</th><th class="num">% Produção</th><th class="num">Acerto</th><th class="num">% Ocioso</th><th class="num">Produzido</th><th class="num">un/h</th><th>Eficiência</th><th class="num">Nº setups</th><th class="num">Tempo médio setup</th><th class="num">Erros apont.</th></tr></thead><tbody>'+list.map(x=>`<tr><td>${stP(x.st)}</td><td><b>${esc(x.o)}</b></td><td class="obs" style="font-style:normal;min-width:150px">${esc(x.ms.map(m=>m.replace('Corte e Vinco ','')).join(' · '))}</td><td class="num">${fmtH(x.t)}</td><td class="num">${pctS(x.pPr)}</td><td class="num">${fmtH(x.g.ac)}</td><td class="num">${dot(ocC(x))}${pctS(x.pOc)}</td><td class="num">${fmtN(x.g.q)}</td><td class="num">${x.g.prod?fmtN(x.g.q/x.g.prod):'—'}</td><td class="st">${effPill(x.eff)}</td><td class="num">${x.su.n}</td><td class="num">${x.su.n?fmtH(x.su.h/x.su.n):'—'}</td><td class="num">${dot(erC(x))}${x.err}</td></tr>`).join('')+'</tbody>':'<tr><td><div class="empty">Sem apontamentos de operadores neste período.</div></td></tr>';
-   $('opsNote').textContent=`Eficiência = un/h ÷ capacidade da máquina (aba Parâmetros), meta ${pctS(META)}; "perto da meta" = até 15 pontos abaixo. % Ocioso e erros comparados com a média do grupo no período (ocioso ${pctS(avgOc)}, ${avgRate.toFixed(1)} erros a cada 100 apontamentos). Setups contados como na seção "Setup por máquina", atribuídos ao operador que iniciou o acerto. Status = o pior dos três.`;
+   // sidebar
+   let oh=`<button class="mbtn" data-o="all" aria-pressed="${st.op==='all'}"><span>Todos os operadores</span><span class="na">${list.length}</span></button>`;
+   const byName=list.slice().sort((a,b)=>a.o.localeCompare(b.o,'pt'));
+   if(st.op!=='all'&&!list.some(x=>x.o===st.op))oh+=`<button class="mbtn" data-o="${esc(st.op)}" aria-pressed="true"><span>${esc(st.op)}</span><span class="na">sem apont.</span></button>`;
+   byName.forEach(x=>oh+=`<button class="mbtn" data-o="${esc(x.o)}" aria-pressed="${st.op===x.o}"><span>${dot(x.st)}${esc(x.o)}</span><span class="cnt">${x.err}</span></button>`);
+   $('olist').innerHTML=oh;$('olist').querySelectorAll('.mbtn').forEach(b=>b.onclick=()=>{st.op=b.dataset.o;render()});
+   // table
+   $('opsScope').textContent=(st.period==='month'?'Mês':'Dia')+' · '+(st.m==='all'?'todas as máquinas':st.m)+' · clique num operador para filtrar o painel';
+   $('tblOps').innerHTML=list.length?'<thead><tr><th>Status</th><th>Operador</th><th>Máquinas</th><th class="num">Horas apontadas</th><th class="num">% Produção</th><th class="num">Acerto</th><th class="num">% Ocioso</th><th class="num">Produzido</th><th class="num">un/h</th><th>Eficiência</th><th class="num">Nº setups</th><th class="num">Tempo médio setup</th><th class="num">Erros apont.</th></tr></thead><tbody>'+list.map(x=>`<tr class="click${st.op===x.o?' sel':''}" data-o="${esc(x.o)}"><td>${stP(x.st)}</td><td><b>${esc(x.o)}</b></td><td class="obs" style="font-style:normal;min-width:150px">${esc(x.ms.map(m=>m.replace('Corte e Vinco ','')).join(' · '))}</td><td class="num">${fmtH(x.t)}</td><td class="num">${pctS(x.pPr)}</td><td class="num">${fmtH(x.g.ac)}</td><td class="num">${dot(x.cOc)}${pctS(x.pOc)}</td><td class="num">${fmtN(x.g.q)}</td><td class="num">${x.g.prod?fmtN(x.g.q/x.g.prod):'—'}</td><td class="st">${effPill(x.eff)}</td><td class="num">${x.su.n}</td><td class="num">${x.su.n?fmtH(x.su.h/x.su.n):'—'}</td><td class="num">${dot(x.cEr)}${x.err}</td></tr>`).join('')+'</tbody>':'<tr><td><div class="empty">Sem apontamentos de operadores neste período.</div></td></tr>';
+   $('tblOps').querySelectorAll('tr.click').forEach(r=>r.onclick=()=>{st.op=st.op===r.dataset.o?'all':r.dataset.o;render()});
+   $('opsNote').textContent=`Eficiência = un/h ÷ capacidade da máquina (aba Parâmetros), meta ${pctS(META)}; "perto da meta" = até 15 pontos abaixo. % Ocioso e erros comparados com a média da equipe no período (ocioso ${pctS(avgOc)}, ${avgRate.toFixed(1)} erros a cada 100 apontamentos). Setups contados como na seção "Setup por máquina", atribuídos ao operador que iniciou o acerto. Status = o pior dos três.`;
+   // card
+   const x=list.find(y=>y.o===st.op);$('secOpCard').hidden=st.op==='all';
+   if(st.op!=='all'){
+     $('opCardTitle').textContent='Status de '+st.op;$('opCardPill').innerHTML=x?stP(x.st):'';
+     const lab={Na:'Dentro',At:'Atenção',Ab:'Crítico'};
+     const card=(c,t,v,s)=>`<div class="opc"><div class="lbl">${t}</div><div class="v">${v}</div>${c?`<span class="pill p-${c}">${lab[c]}</span>`:''}<div class="s">${s}</div></div>`;
+     $('opCards').innerHTML=x?[
+       card(x.cEf,'Eficiência',x.eff==null?'—':pctS(x.eff),x.eff==null?'máquinas sem capacidade cadastrada':`meta ${pctS(META)} · ${x.g.prod?fmtN(x.g.q/x.g.prod):0} un/h`),
+       card(x.cOc,'% do tempo ocioso',pctS(x.pOc),`média da equipe ${pctS(avgOc)} · ${fmtH(x.g.ocio)} paradas`),
+       card(x.cEr,'Erros de apontamento',x.err,`${x.rate.toFixed(1)} a cada 100 apontamentos · média ${avgRate.toFixed(1)}`),
+       card(null,'Produção',pctS(x.pPr),`${fmtH(x.g.prod)} produzindo · ${fmtN(x.g.q)} un`),
+       card(null,'Setups',x.su.n,x.su.n?`média ${fmtH(x.su.h/x.su.n)} por setup · ${fmtH(x.g.ac)} em acerto`:'nenhum setup no período')
+     ].join(''):'<div class="empty">Este operador não tem apontamentos neste dia/máquina. Mude o dia, escolha "Mês inteiro" ou "Todas as máquinas".</div>';
+     $('opCardNote').textContent=x?`Máquinas: ${x.ms.join(', ')}. O restante do painel abaixo mostra só os apontamentos de ${st.op}.`:'';
+   }
   }
 
   // motivos
