@@ -124,6 +124,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--soft)}
 .opc{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--soft)}
 .opc .v{font-family:var(--f-display);font-weight:600;font-size:1.6rem;line-height:1.1;font-variant-numeric:tabular-nums;margin:4px 0}
 .opc .s{font-size:.78rem;color:var(--muted);margin-top:6px}
+#tblDisp td:nth-child(-n+2){white-space:nowrap}
 #tblOps tr.sel td{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .st-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
 td.st{white-space:nowrap}
@@ -190,6 +191,12 @@ td.st{white-space:nowrap}
           <span class="lbl" id="ctxDate"></span>
         </div>
         <div class="kpis" id="kpis"></div>
+      </section>
+
+      <section class="box" id="secDisp">
+        <div class="sec-h"><h2>Disponibilidade por máquina</h2><span class="lbl" id="dispScope"></span></div>
+        <div class="tw"><table id="tblDisp"></table></div>
+        <p class="note" id="dispNote2"></p>
       </section>
 
       <section class="box" id="secOpCard" hidden>
@@ -288,7 +295,8 @@ const machines=[...D.audited,...Object.keys(D.caps).filter(m=>!AUD.has(m))];
 const days=[...new Set(rows.map(r=>r.d))].sort();
 const errByDay={};errs.forEach(e=>{if(e.sev==='Erro')errByDay[e.d]=(errByDay[e.d]||0)+1});
 
-const lastAud=[...new Set(rows.filter(r=>AUD.has(r.m)).map(r=>r.d))].sort().pop()||days[days.length-1];
+const audDays=[...new Set(rows.filter(r=>AUD.has(r.m)).map(r=>r.d))].sort();const lastAud=audDays.filter(k=>{const w=new Date(k+'T12:00').getDay();return w>0&&w<6&&!(D.hol||[]).includes(k)}).pop()||audDays[audDays.length-1]||days[days.length-1];
+const LASTD=audDays[audDays.length-1]||days[days.length-1];
 const st={day:lastAud,m:'all',op:'all',period:'day',sev:'all',grp:'cls'};
 try{const s=JSON.parse(localStorage.getItem('apont-st-'+MK)||'{}');if(days.includes(s.day))st.day=s.day;if(s.m&&(s.m==='all'||machines.includes(s.m)))st.m=s.m;if(s.period)st.period=s.period;if(s.op&&(s.op==='all'||rows.some(r=>r.op===s.op)))st.op=s.op}catch(e){}
 const save=()=>{try{localStorage.setItem('apont-st-'+MK,JSON.stringify({day:st.day,m:st.m,op:st.op,period:st.period}))}catch(e){}};
@@ -330,7 +338,7 @@ function effPill(e){if(e==null)return '<span class="obs">—</span>';const c=e>=
 function setups(rs){const s=rs.filter(r=>!r.excl).slice().sort((a,b)=>(a.m+a.d+a.ini).localeCompare(b.m+b.d+b.ini));let n=0,h=0,prev=null;s.forEach(r=>{const is=/^setup/i.test(r.mot);if(is){h+=r.h;if(!prev||!/^setup/i.test(prev.mot)||prev.d!==r.d||prev.m!==r.m)n++}prev=r});return {n,h}}
 function hdiaOf(m){if(PAR[m]&&PAR[m].hdia)return PAR[m].hdia;const j=D.jor&&D.jor[m];if(!j)return 0;const x=j.split('/').map(s=>{const [h,mi]=s.split(':').map(Number);return h+mi/60});return x.length===2?x[1]-x[0]:0}
 function isBiz(k){const w=new Date(k+'T12:00').getDay();return w>0&&w<6&&!(D.hol||[]).includes(k)}
-function bizDays(){const last=days[days.length-1];if(!last)return 0;const [y,mo]=last.split('-');let n=0;for(let d=1;d<=+last.slice(8);d++){if(isBiz(`${y}-${mo}-${String(d).padStart(2,'0')}`))n++}return n}
+function bizDays(){const last=LASTD;if(!last)return 0;const [y,mo]=last.split('-');let n=0;for(let d=1;d<=+last.slice(8);d++){if(isBiz(`${y}-${mo}-${String(d).padStart(2,'0')}`))n++}return n}
 function dispOf(m){return st.period==='month'?hdiaOf(m)*bizDays():(isBiz(st.day)?hdiaOf(m):0)}
 function agg(rs){const a={prod:0,ocio:0,ac:0,q:0,n:0};rs.forEach(r=>{if(r.excl)return;a.n++;if(r.tipo==='Produção'){a.prod+=r.h;a.q+=r.q}else if(r.tipo==='Acerto')a.ac+=r.h;else a.ocio+=r.h});return a}
 
@@ -375,6 +383,25 @@ function render(){
     st.m==='all'?['k-q','Máquinas abaixo da meta',(()=>{const ms=D.audited.filter(m=>{const e=effOf(rows.filter(r=>r.m===m&&inScope(r,false)));return e!=null&&e<META});return ms.length})(),`meta de eficiência ${pctS(META)} · ${D.audited.length} máquinas com capacidade`]:['k-q','Eficiência',(()=>{const e=effOf(R);return e==null?'—':pctS(e)})(),(()=>{const e=effOf(R);return e==null?'sem capacidade cadastrada':(e>=META?'na meta':'abaixo da meta')+` de ${pctS(META)}`})()],
     ['k-err','Erros pendentes',audited?nE:'—',audited?'já corrigidos foram removidos':'máquina sem auditoria']
   ].map(k=>`<div class="kpi ${k[0]}"><div class="lbl">${k[1]}</div><div class="v">${k[2]}</div><div class="s">${k[3]}</div></div>`).join('');
+
+  // disponibilidade
+  {const bd=bizDays();const ms=(st.m==='all'?machines:[st.m]).filter(m=>hdiaOf(m)>0);
+   const RA=rows.filter(r=>inScope(r,false)&&!r.excl);
+   const RM=rows.filter(r=>(r.d<=LASTD)&&!r.excl&&(st.op==='all'||r.op===st.op));
+   const dayOk=isBiz(st.day);
+   let tot={hm:0,pm:0,hd:0,pd:0};
+   const jr=m=>PAR[m]&&PAR[m].ini?PAR[m].ini+'–'+PAR[m].fim:((D.jor&&D.jor[m])?D.jor[m].replace('/','–'):'—');
+   let h='<thead><tr><th>Máquina</th><th>Jornada</th><th class="num">Horas/dia</th><th class="num">Dias úteis</th><th class="num">Disponível no mês</th><th class="num">Produção no mês</th><th class="num">Utilização mês</th><th class="num">Disponível no dia</th><th class="num">Produção no dia</th><th class="num">Utilização dia</th></tr></thead><tbody>';
+   ms.forEach(m=>{const hd=hdiaOf(m),hm=hd*bd;const pm=RM.filter(r=>r.m===m&&r.tipo==='Produção').reduce((x,r)=>x+r.h,0);const pd=RM.filter(r=>r.m===m&&r.d===st.day&&r.tipo==='Produção').reduce((x,r)=>x+r.h,0);const hdd=dayOk?hd:0;
+     tot.hm+=hm;tot.pm+=pm;tot.hd+=hdd;tot.pd+=pd;
+     h+=`<tr class="click" data-m="${esc(m)}"><td>${esc(m)}</td><td class="mono">${esc(jr(m))}</td><td class="num">${fmtH(hd)}</td><td class="num">${bd}</td><td class="num"><b>${fmtH(hm)}</b></td><td class="num">${fmtH(pm)}</td><td class="num">${hm?pctS(pm/hm):'—'}</td><td class="num"><b>${fmtH(hdd)}</b></td><td class="num">${fmtH(pd)}</td><td class="num">${hdd?pctS(pd/hdd):(pd?'hora extra':'—')}</td></tr>`});
+   if(ms.length>1)h+=`<tr style="font-weight:600"><td>Total</td><td></td><td></td><td></td><td class="num">${fmtH(tot.hm)}</td><td class="num">${fmtH(tot.pm)}</td><td class="num">${tot.hm?pctS(tot.pm/tot.hm):'—'}</td><td class="num">${fmtH(tot.hd)}</td><td class="num">${fmtH(tot.pd)}</td><td class="num">${tot.hd?pctS(tot.pd/tot.hd):'—'}</td></tr>`;
+   $('tblDisp').innerHTML=ms.length?h+'</tbody>':'<tr><td><div class="empty">Esta máquina não tem jornada cadastrada.</div></td></tr>';
+   $('tblDisp').querySelectorAll('tr.click').forEach(r=>r.onclick=()=>{st.m=st.m===r.dataset.m?'all':r.dataset.m;render()});
+   const dt2=new Date(st.day+'T12:00');
+   $('dispScope').textContent=`${MN} até ${LASTD.slice(8)}/${MM} · dia ${st.day.slice(8)}/${MM}`+(st.op!=='all'?' · '+st.op:'');
+   $('dispNote2').textContent=`Disponível no mês = horas/dia × ${bd} dias úteis (segunda a sexta, sem feriados) de 01/${MM} até o último dia com apontamento. Disponível no dia = jornada do dia escolhido no calendário${dayOk?'':' (este dia é sábado, domingo ou feriado: 0h disponível, o que for produzido é hora extra)'}. Utilização = horas em produção ÷ horas disponíveis. Clique numa máquina para abri-la.`;
+  }
 
   // machine table
   $('secMachines').hidden=st.m!=='all';
