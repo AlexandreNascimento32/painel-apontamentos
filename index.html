@@ -71,7 +71,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* kpis */
 .ctx{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
 .ctx h2{font-size:1.6rem}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:12px;margin-top:14px}
 .kpi{border-left:3px solid var(--line);padding:4px 0 4px 12px}
 .kpi .v{font-family:var(--f-display);font-weight:600;font-size:1.8rem;line-height:1.1;font-variant-numeric:tabular-nums}
 .kpi .s{font-size:.78rem;color:var(--muted)}
@@ -186,6 +186,11 @@ td.st{white-space:nowrap}
         <div class="tw"><table id="tblMachines"></table></div>
       </section>
 
+      <section class="box" id="secSetup">
+        <div class="sec-h"><h2>Setup por máquina</h2><span class="lbl" id="setupScope"></span></div>
+        <div class="tw"><table id="tblSetup"></table></div>
+        <p class="note">Cada troca de serviço com acerto conta como um setup. Linhas de acerto seguidas do mesmo serviço contam como um setup só, mesmo quando interrompidas por intervalo ou troca de turno. Um novo acerto depois de já ter produzido conta como outro setup. O tempo é a soma das linhas de Acerto; paradas lançadas como Ocioso com motivo "Setup" não entram. Clique numa linha para abrir a máquina.</p>
+      </section>
       <section class="box" id="secTimeline">
         <div class="sec-h"><h2>Linha do tempo do dia</h2><span class="lbl">Contorno rosa = erro · tracejado amarelo = atenção · listrado = linha excluída</span></div>
         <div class="tl"><div class="tl-in" id="timeline"></div></div>
@@ -299,6 +304,10 @@ function effPill(e){if(e==null)return '<span class="obs">—</span>';const c=e>=
 function setups(rs){const s=rs.filter(r=>!r.excl).slice().sort((a,b)=>(a.m+a.d+a.ini).localeCompare(b.m+b.d+b.ini));let n=0,h=0,prev=null;s.forEach(r=>{const is=/^setup/i.test(r.mot);if(is){h+=r.h;if(!prev||!/^setup/i.test(prev.mot)||prev.d!==r.d||prev.m!==r.m)n++}prev=r});return {n,h}}
 function agg(rs){const a={prod:0,ocio:0,ac:0,q:0,n:0};rs.forEach(r=>{if(r.excl)return;a.n++;if(r.tipo==='Produção'){a.prod+=r.h;a.q+=r.q}else if(r.tipo==='Acerto')a.ac+=r.h;else a.ocio+=r.h});return a}
 
+const SETUPS=(()=>{const out=[],open={};rows.slice().sort((a,b)=>a.m.localeCompare(b.m)||(a.d+a.ini).localeCompare(b.d+b.ini)).forEach(r=>{if(r.excl)return;const o=open[r.m];
+  if(r.tipo==='Acerto'){if(o&&(!r.serv||r.serv===o.serv)){o.h+=r.h}else{const s={m:r.m,d:r.d,ini:r.ini,serv:r.serv,h:r.h,op:r.op};out.push(s);open[r.m]=s}}
+  else if(r.tipo==='Produção')open[r.m]=null});return out})();
+
 function render(){
   save();
   $('pDay').setAttribute('aria-pressed',st.period==='day');$('pMonth').setAttribute('aria-pressed',st.period==='month');
@@ -313,9 +322,11 @@ function render(){
   const cap=st.m!=='all'&&D.caps[st.m]?D.caps[st.m]:null;
   const prodH=a.prod?a.q/a.prod:0;
   const audited=st.m==='all'||AUD.has(st.m);
+  const S=SETUPS.filter(s=>inScope(s)),sH=S.reduce((x,s)=>x+s.h,0);
   $('kpis').innerHTML=[
     ['k-prod','Horas em produção',fmtH(a.prod),pct(a.prod)],
     ['k-ac','Horas em acerto',fmtH(a.ac),pct(a.ac)],
+    ['k-ac','Setups',S.length,S.length?`média ${fmtH(sH/S.length)} por setup · total ${fmtH(sH)}`:'nenhum setup no período'],
     ['k-ocio','Horas paradas / ocioso',fmtH(a.ocio),pct(a.ocio)],
     ['k-q','Quantidade produzida',fmtN(a.q),prodH?fmtN(prodH)+' un/h'+(cap?` · ${cap.label} ${fmtN(cap.val)}`:''):'sem produção'],
     st.m==='all'?['k-q','Máquinas abaixo da meta',(()=>{const ms=D.audited.filter(m=>{const e=effOf(rows.filter(r=>r.m===m&&inScope(r,false)));return e!=null&&e<META});return ms.length})(),`meta de eficiência ${pctS(META)} · ${D.audited.length} máquinas com capacidade`]:['k-q','Eficiência',(()=>{const e=effOf(R);return e==null?'—':pctS(e)})(),(()=>{const e=effOf(R);return e==null?'sem capacidade cadastrada':(e>=META?'na meta':'abaixo da meta')+` de ${pctS(META)}`})()],
@@ -333,6 +344,14 @@ function render(){
     $('tblMachines').innerHTML=h+'</tbody>';
     $('tblMachines').querySelectorAll('tr.click').forEach(t=>t.onclick=()=>{st.m=t.dataset.m;render()});
   }
+
+  // setup por máquina
+  {const SA=SETUPS.filter(s=>inScope(s,false));const by={};SA.forEach(s=>{const o=by[s.m]=by[s.m]||{n:0,h:0,mx:0};o.n++;o.h+=s.h;o.mx=Math.max(o.mx,s.h)});
+   const sl=Object.entries(by).sort((a,b)=>b[1].n-a[1].n||b[1].h-a[1].h);const smx=Math.max(1,...sl.map(x=>x[1].n));
+   const tn=SA.length,th=SA.reduce((x,s)=>x+s.h,0);
+   $('setupScope').textContent=(st.period==='month'?'Mês':'Dia')+' · todas as máquinas';
+   $('tblSetup').innerHTML=sl.length?'<thead><tr><th>Máquina</th><th class="num">Setups</th><th style="width:28%"></th><th class="num">Tempo total</th><th class="num">Média por setup</th><th class="num">Maior setup</th></tr></thead><tbody>'+sl.map(([m,o])=>`<tr class="click" data-m="${esc(m)}"${st.m===m?' style="font-weight:600"':''}><td>${esc(m)}</td><td class="num">${o.n}</td><td style="vertical-align:middle"><div style="height:10px;background:var(--soft);border-radius:3px;overflow:hidden"><i style="display:block;height:100%;width:${o.n/smx*100}%;background:var(--acerto)"></i></div></td><td class="num">${fmtH(o.h)}</td><td class="num">${fmtH(o.h/o.n)}</td><td class="num">${fmtH(o.mx)}</td></tr>`).join('')+`<tr style="font-weight:600"><td>Total</td><td class="num">${tn}</td><td></td><td class="num">${fmtH(th)}</td><td class="num">${fmtH(th/tn)}</td><td></td></tr></tbody>`:'<tr><td><div class="empty">Nenhum setup neste período.</div></td></tr>';
+   $('tblSetup').querySelectorAll('tr.click').forEach(t=>t.onclick=()=>{st.m=t.dataset.m;render()});}
 
   // timeline (day only)
   $('secTimeline').hidden=st.period!=='day';
@@ -380,7 +399,7 @@ function render(){
   // operadores
   {const ops={};R.forEach(r=>{if(r.excl)return;(ops[r.op]=ops[r.op]||[]).push(r)});
    const eo={};E.forEach(e=>{if(e.sev==='Erro')eo[e.op]=(eo[e.op]||0)+1});
-   let list=Object.entries(ops).filter(([o])=>o!=='Não identificado').map(([o,rs])=>{const g=agg(rs);const t=g.prod+g.ac+g.ocio;const su=setups(rs);return {o,rs,g,t,ms:[...new Set(rs.map(r=>r.m))],eff:effOf(rs),pOc:t?g.ocio/t:0,pPr:t?g.prod/t:0,su,err:eo[o]||0,rate:rs.length?(eo[o]||0)/rs.length*100:0}});
+   let list=Object.entries(ops).filter(([o])=>o!=='Não identificado').map(([o,rs])=>{const g=agg(rs);const t=g.prod+g.ac+g.ocio;const ss=S.filter(s=>s.op===o);const su={n:ss.length,h:ss.reduce((x,s)=>x+s.h,0)};return {o,rs,g,t,ms:[...new Set(rs.map(r=>r.m))],eff:effOf(rs),pOc:t?g.ocio/t:0,pPr:t?g.prod/t:0,su,err:eo[o]||0,rate:rs.length?(eo[o]||0)/rs.length*100:0}});
    const T=list.reduce((a,x)=>a+x.t,0),avgOc=T?list.reduce((a,x)=>a+x.g.ocio,0)/T:0;const N=list.reduce((a,x)=>a+x.rs.length,0),avgRate=N?list.reduce((a,x)=>a+x.err,0)/N*100:0;
    const lvl={Na:0,At:1,Ab:2};
    list.forEach(x=>{let s=[];
@@ -394,7 +413,7 @@ function render(){
    const dot=c=>`<i class="st-dot" style="background:${{Na:'var(--prod)',At:'var(--warn)',Ab:'var(--err)'}[c]}"></i>`;
    $('opsScope').textContent=(st.period==='month'?'Mês':'Dia')+' · '+(st.m==='all'?'todas as máquinas':st.m);
    $('tblOps').innerHTML=list.length?'<thead><tr><th>Status</th><th>Operador</th><th>Máquinas</th><th class="num">Horas apontadas</th><th class="num">% Produção</th><th class="num">Acerto</th><th class="num">% Ocioso</th><th class="num">Produzido</th><th class="num">un/h</th><th>Eficiência</th><th class="num">Nº setups</th><th class="num">Tempo médio setup</th><th class="num">Erros apont.</th></tr></thead><tbody>'+list.map(x=>`<tr><td>${stP(x.st)}</td><td><b>${esc(x.o)}</b></td><td class="obs" style="font-style:normal;min-width:150px">${esc(x.ms.map(m=>m.replace('Corte e Vinco ','')).join(' · '))}</td><td class="num">${fmtH(x.t)}</td><td class="num">${pctS(x.pPr)}</td><td class="num">${fmtH(x.g.ac)}</td><td class="num">${dot(ocC(x))}${pctS(x.pOc)}</td><td class="num">${fmtN(x.g.q)}</td><td class="num">${x.g.prod?fmtN(x.g.q/x.g.prod):'—'}</td><td class="st">${effPill(x.eff)}</td><td class="num">${x.su.n}</td><td class="num">${x.su.n?fmtH(x.su.h/x.su.n):'—'}</td><td class="num">${dot(erC(x))}${x.err}</td></tr>`).join('')+'</tbody>':'<tr><td><div class="empty">Sem apontamentos de operadores neste período.</div></td></tr>';
-   $('opsNote').textContent=`Eficiência = un/h ÷ capacidade da máquina (aba Parâmetros), meta ${pctS(META)}; "perto da meta" = até 15 pontos abaixo. % Ocioso e erros comparados com a média do grupo no período (ocioso ${pctS(avgOc)}, ${avgRate.toFixed(1)} erros a cada 100 apontamentos). Status = o pior dos três.`;
+   $('opsNote').textContent=`Eficiência = un/h ÷ capacidade da máquina (aba Parâmetros), meta ${pctS(META)}; "perto da meta" = até 15 pontos abaixo. % Ocioso e erros comparados com a média do grupo no período (ocioso ${pctS(avgOc)}, ${avgRate.toFixed(1)} erros a cada 100 apontamentos). Setups contados como na seção "Setup por máquina", atribuídos ao operador que iniciou o acerto. Status = o pior dos três.`;
   }
 
   // motivos
