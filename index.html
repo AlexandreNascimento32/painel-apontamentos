@@ -293,9 +293,9 @@ body{margin:0}
         <p class="note" id="dispNote2"></p>
       </section>
       <section class="box" id="secSetup">
-        <div class="sec-h"><h2>Setup por máquina</h2><span class="lbl" id="setupScope"></span></div>
+        <div class="sec-h"><h2>Tempo de setup por máquina</h2><span class="lbl" id="setupScope"></span></div>
         <div class="tw"><table id="tblSetup"></table></div>
-        <p class="note">Cada troca de serviço com acerto conta como um setup. Linhas de acerto seguidas do mesmo serviço contam como um setup só, mesmo quando interrompidas por intervalo ou troca de turno. Um novo acerto depois de já ter produzido conta como outro setup. O tempo é a soma das linhas de Acerto; paradas lançadas como Ocioso com motivo "Setup" não entram. Clique numa linha para abrir a máquina.</p>
+        <p class="note">Tempo de setup = soma das paradas classificadas como "Setup e troca de serviço" (setup, troca de serviço, emborrachar faca, troca de blanqueta etc.). % do tempo = tempo de setup ÷ total de horas apontadas da máquina. Tempo de acerto aparece ao lado para comparação.</p>
       </section>
       </div>
 
@@ -430,7 +430,7 @@ function opStats(){
   const R0=rows.filter(r=>inScope(r,true,false)&&!r.excl), E0=errs.filter(e=>inScope(e,true,false)), S0=SETUPS.filter(s=>inScope(s,true,false));
   const ops={};R0.forEach(r=>{(ops[r.op]=ops[r.op]||[]).push(r)});
   const eo={};E0.forEach(e=>{if(e.sev==='Erro')eo[e.op]=(eo[e.op]||0)+1});
-  const list=Object.entries(ops).filter(([o])=>o!=='Não identificado').map(([o,rs])=>{const g=agg(rs);const t=g.prod+g.ac+g.ocio;const ss=S0.filter(s=>s.op===o);return {o,rs,g,t,ms:[...new Set(rs.map(r=>r.m))],eff:effOf(rs),pOc:t?g.ocio/t:0,pPr:t?g.prod/t:0,su:{n:ss.length,h:ss.reduce((x,s)=>x+s.h,0)},err:eo[o]||0,rate:rs.length?(eo[o]||0)/rs.length*100:0}});
+  const list=Object.entries(ops).filter(([o])=>o!=='Não identificado').map(([o,rs])=>{const g=agg(rs);const t=g.prod+g.ac+g.ocio;const ss=S0.filter(s=>s.op===o);return {o,rs,g,t,ms:[...new Set(rs.map(r=>r.m))],eff:effOf(rs),pOc:t?g.ocio/t:0,pPr:t?g.prod/t:0,su:{h:effHours(rs).s},err:eo[o]||0,rate:rs.length?(eo[o]||0)/rs.length*100:0}});
   const T=list.reduce((a,x)=>a+x.t,0),avgOc=T?list.reduce((a,x)=>a+x.g.ocio,0)/T:0;const N=list.reduce((a,x)=>a+x.rs.length,0),avgRate=N?list.reduce((a,x)=>a+x.err,0)/N*100:0;
   const lvl={Na:0,At:1,Ab:2};
   list.forEach(x=>{x.cEf=x.eff==null?null:x.eff>=META?'Na':x.eff>=META-0.15?'At':'Ab';x.cOc=x.pOc>avgOc+0.15?'Ab':x.pOc>avgOc+0.05?'At':'Na';x.cEr=x.rate>avgRate*2&&x.err>=3?'Ab':x.rate>avgRate&&x.err>=2?'At':'Na';
@@ -456,7 +456,7 @@ function render(){
   $('kpis').innerHTML=[
     ['k-prod','Horas em produção',fmtH(a.prod),pct(a.prod),tot?a.prod/tot:null],
     ['k-ac','Horas em acerto',fmtH(a.ac),pct(a.ac),tot?a.ac/tot:null],
-    ['k-ac','Setups',S.length,S.length?`média ${fmtH(sH/S.length)} por setup · total ${fmtH(sH)}`:'nenhum setup no período'],
+    (()=>{const su=effHours(R).s;return ['k-ac','Tempo de setup',fmtH(su),tot?pct(su)+' · paradas de setup e troca de serviço':'—',tot?su/tot:null]})(),
     ['k-ocio','Horas paradas / ocioso',fmtH(a.ocio),pct(a.ocio),tot?a.ocio/tot:null],
     (()=>{const ms=st.m!=='all'?[st.m]:[...new Set(R.map(r=>r.m))];const disp=ms.reduce((x,m)=>x+dispOf(m),0);return ['k-q','Horas disponíveis',disp?fmtH(disp):'0h00',disp?`utilização ${pctS(a.prod/disp)} · ${st.period==='month'?bizDays()+' dias úteis':'jornada do dia'}`:(st.period==='day'?'sábado, domingo ou feriado: horas trabalhadas contam como hora extra':'sem jornada cadastrada')]})(),
     ['k-q','Quantidade produzida',fmtN(a.q),prodH?fmtN(prodH)+' un/h'+(cap?` · ${cap.label} ${fmtN(cap.val)}`:''):'sem produção'],
@@ -505,11 +505,11 @@ function render(){
   }
 
   // setup por máquina
-  {const SA=SETUPS.filter(s=>inScope(s,false));const by={};SA.forEach(s=>{const o=by[s.m]=by[s.m]||{n:0,h:0,mx:0};o.n++;o.h+=s.h;o.mx=Math.max(o.mx,s.h)});
-   const sl=Object.entries(by).sort((a,b)=>b[1].n-a[1].n||b[1].h-a[1].h);const smx=Math.max(1,...sl.map(x=>x[1].n));
-   const tn=SA.length,th=SA.reduce((x,s)=>x+s.h,0);
-   $('setupScope').textContent=(st.period==='month'?'Mês':'Dia')+' · todas as máquinas';
-   $('tblSetup').innerHTML=sl.length?'<thead><tr><th>Máquina</th><th class="num">Setups</th><th style="width:28%"></th><th class="num">Tempo total</th><th class="num">Média por setup</th><th class="num">Maior setup</th></tr></thead><tbody>'+sl.map(([m,o])=>`<tr class="click" data-m="${esc(m)}"${st.m===m?' style="font-weight:600"':''}><td>${esc(m)}</td><td class="num">${o.n}</td><td style="vertical-align:middle"><div style="height:10px;background:var(--soft);border-radius:3px;overflow:hidden"><i style="display:block;height:100%;width:${o.n/smx*100}%;background:var(--acerto)"></i></div></td><td class="num">${fmtH(o.h)}</td><td class="num">${fmtH(o.h/o.n)}</td><td class="num">${fmtH(o.mx)}</td></tr>`).join('')+`<tr style="font-weight:600"><td>Total</td><td class="num">${tn}</td><td></td><td class="num">${fmtH(th)}</td><td class="num">${fmtH(th/tn)}</td><td></td></tr></tbody>`:'<tr><td><div class="empty">Nenhum setup neste período.</div></td></tr>';
+  {const RA=rows.filter(r=>inScope(r,false)&&!r.excl);const by={};RA.forEach(r=>{const o=by[r.m]=by[r.m]||{s:0,a:0,t:0};o.t+=r.h;if(r.tipo==='Acerto')o.a+=r.h;else if(isSetupH(r))o.s+=r.h});
+   const sl=Object.entries(by).filter(x=>x[1].s>0||x[1].a>0).sort((a,b)=>b[1].s-a[1].s||b[1].a-a[1].a);const smx=Math.max(.01,...sl.map(x=>x[1].s));
+   const T={s:0,a:0,t:0};sl.forEach(([,o])=>{T.s+=o.s;T.a+=o.a;T.t+=o.t});
+   $('setupScope').textContent=(st.period==='month'?'Mês':'Dia')+' · todas as máquinas'+(st.op!=='all'?' · '+st.op:'');
+   $('tblSetup').innerHTML=sl.length?'<thead><tr><th>Máquina</th><th class="num">Tempo de setup</th><th style="width:28%"></th><th class="num">% do tempo</th><th class="num">Tempo de acerto</th><th class="num">Setup + acerto</th></tr></thead><tbody>'+sl.map(([m,o])=>`<tr class="click" data-m="${esc(m)}"${st.m===m?' style="font-weight:600"':''}><td>${esc(m)}</td><td class="num"><b>${fmtH(o.s)}</b></td><td style="vertical-align:middle"><div style="height:10px;background:var(--soft);border-radius:3px;overflow:hidden"><i style="display:block;height:100%;width:${o.s/smx*100}%;background:var(--acerto)"></i></div></td><td class="num">${o.t?pctS(o.s/o.t):'—'}</td><td class="num">${fmtH(o.a)}</td><td class="num">${fmtH(o.s+o.a)}</td></tr>`).join('')+`<tr style="font-weight:600"><td>Total</td><td class="num">${fmtH(T.s)}</td><td></td><td class="num">${T.t?pctS(T.s/T.t):'—'}</td><td class="num">${fmtH(T.a)}</td><td class="num">${fmtH(T.s+T.a)}</td></tr></tbody>`:'<tr><td><div class="empty">Nenhum tempo de setup neste período.</div></td></tr>';
    $('tblSetup').querySelectorAll('tr.click').forEach(t=>t.onclick=()=>{st.m=t.dataset.m;render()});}
 
   // timeline (day only)
@@ -567,7 +567,7 @@ function render(){
    $('olist').innerHTML=oh;$('olist').querySelectorAll('.mbtn').forEach(b=>b.onclick=()=>{st.op=b.dataset.o;render()});
    // table
    $('opsScope').textContent=(st.period==='month'?'Mês':'Dia')+' · '+(st.m==='all'?'todas as máquinas':st.m)+' · clique num operador para filtrar o painel';
-   $('tblOps').innerHTML=list.length?'<thead><tr><th>Status</th><th>Operador</th><th>Máquinas</th><th class="num">Horas apontadas</th><th class="num">% Produção</th><th class="num">Acerto</th><th class="num">% Ocioso</th><th class="num">Produzido</th><th class="num">un/h</th><th>Eficiência</th><th class="num">Nº setups</th><th class="num">Tempo médio setup</th><th class="num">Erros apont.</th></tr></thead><tbody>'+list.map(x=>`<tr class="click${st.op===x.o?' sel':''}" data-o="${esc(x.o)}"><td>${stP(x.st)}</td><td><b>${esc(x.o)}</b></td><td class="obs" style="font-style:normal;min-width:150px">${esc(x.ms.map(m=>m.replace('Corte e Vinco ','')).join(' · '))}</td><td class="num">${fmtH(x.t)}</td><td class="num">${pctS(x.pPr)}</td><td class="num">${fmtH(x.g.ac)}</td><td class="num">${dot(x.cOc)}${pctS(x.pOc)}</td><td class="num">${fmtN(x.g.q)}</td><td class="num">${x.g.prod?fmtN(x.g.q/x.g.prod):'—'}</td><td class="st">${effPill(x.eff)}</td><td class="num">${x.su.n}</td><td class="num">${x.su.n?fmtH(x.su.h/x.su.n):'—'}</td><td class="num">${dot(x.cEr)}${x.err}</td></tr>`).join('')+'</tbody>':'<tr><td><div class="empty">Sem apontamentos de operadores neste período.</div></td></tr>';
+   $('tblOps').innerHTML=list.length?'<thead><tr><th>Status</th><th>Operador</th><th>Máquinas</th><th class="num">Horas apontadas</th><th class="num">% Produção</th><th class="num">Acerto</th><th class="num">% Ocioso</th><th class="num">Produzido</th><th class="num">un/h</th><th>Eficiência</th><th class="num">Tempo de setup</th><th class="num">Erros apont.</th></tr></thead><tbody>'+list.map(x=>`<tr class="click${st.op===x.o?' sel':''}" data-o="${esc(x.o)}"><td>${stP(x.st)}</td><td><b>${esc(x.o)}</b></td><td class="obs" style="font-style:normal;min-width:150px">${esc(x.ms.map(m=>m.replace('Corte e Vinco ','')).join(' · '))}</td><td class="num">${fmtH(x.t)}</td><td class="num">${pctS(x.pPr)}</td><td class="num">${fmtH(x.g.ac)}</td><td class="num">${dot(x.cOc)}${pctS(x.pOc)}</td><td class="num">${fmtN(x.g.q)}</td><td class="num">${x.g.prod?fmtN(x.g.q/x.g.prod):'—'}</td><td class="st">${effPill(x.eff)}</td><td class="num">${fmtH(x.su.h)}</td><td class="num">${dot(x.cEr)}${x.err}</td></tr>`).join('')+'</tbody>':'<tr><td><div class="empty">Sem apontamentos de operadores neste período.</div></td></tr>';
    $('tblOps').querySelectorAll('tr.click').forEach(r=>r.onclick=()=>{st.op=st.op===r.dataset.o?'all':r.dataset.o;render()});
    $('opsNote').textContent=`Eficiência = tempo de produção ÷ (tempo de produção + tempo de setup + tempo de acerto), meta ${pctS(META)}; "perto da meta" = até 15 pontos abaixo. % Ocioso e erros comparados com a média da equipe no período (ocioso ${pctS(avgOc)}, ${avgRate.toFixed(1)} erros a cada 100 apontamentos). Setups contados como na seção "Setup por máquina", atribuídos ao operador que iniciou o acerto. Status = o pior dos três.`;
    // card
@@ -581,7 +581,7 @@ function render(){
        card(x.cOc,'% do tempo ocioso',pctS(x.pOc),`média da equipe ${pctS(avgOc)} · ${fmtH(x.g.ocio)} paradas`),
        card(x.cEr,'Erros de apontamento',x.err,`${x.rate.toFixed(1)} a cada 100 apontamentos · média ${avgRate.toFixed(1)}`),
        card(null,'Produção',pctS(x.pPr),`${fmtH(x.g.prod)} produzindo · ${fmtN(x.g.q)} un`),
-       card(null,'Setups',x.su.n,x.su.n?`média ${fmtH(x.su.h/x.su.n)} por setup · ${fmtH(x.g.ac)} em acerto`:'nenhum setup no período')
+       card(null,'Tempo de setup',fmtH(x.su.h),`${x.t?pctS(x.su.h/x.t):'0%'} do tempo · ${fmtH(x.g.ac)} em acerto`)
      ].join(''):'<div class="empty">Este operador não tem apontamentos neste dia/máquina. Mude o dia, escolha "Mês inteiro" ou "Todas as máquinas".</div>';
      $('opCardNote').textContent=x?`Máquinas: ${x.ms.join(', ')}. O restante do painel abaixo mostra só os apontamentos de ${st.op}.`:'';
    }
