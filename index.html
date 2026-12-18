@@ -266,7 +266,7 @@ body{margin:0}
       <div class="pane" id="pane-geral">
       <section class="box" id="secMachines">
         <div class="sec-h"><h2>Resumo por máquina</h2><span class="lbl">Clique numa linha para abrir a máquina</span></div>
-        <p class="note" id="dispNote" style="margin-top:0"></p><p class="note" style="margin-top:0">Eficiência = tempo de produção ÷ (tempo de produção + tempo de setup + tempo de acerto). Tempo de setup = paradas classificadas como "Setup e troca de serviço".</p>
+        <p class="note" id="dispNote" style="margin-top:0"></p>
         <div class="tw"><table id="tblMachines"></table></div>
       </section>
       <section class="box" id="secTimeline">
@@ -436,7 +436,7 @@ function opStats(){
   const T=list.reduce((a,x)=>a+x.t,0),avgOc=T?list.reduce((a,x)=>a+x.g.ocio,0)/T:0;const N=list.reduce((a,x)=>a+x.rs.length,0),avgRate=N?list.reduce((a,x)=>a+x.err,0)/N*100:0;
   const lvl={Na:0,At:1,Ab:2};
   list.forEach(x=>{x.cEf=x.eff==null?null:x.eff>=META?'Na':x.eff>=META-0.15?'At':'Ab';x.cOc=x.pOc>avgOc+0.15?'Ab':x.pOc>avgOc+0.05?'At':'Na';x.cEr=x.rate>avgRate*2&&x.err>=3?'Ab':x.rate>avgRate&&x.err>=2?'At':'Na';
-    x.st=[x.cEf,x.cOc,x.cEr].filter(Boolean).reduce((a,b)=>lvl[b]>lvl[a]?b:a,'Na')});
+    x.st=[x.cOc,x.cEr].filter(Boolean).reduce((a,b)=>lvl[b]>lvl[a]?b:a,'Na')});
   list.sort((a,b)=>lvl[b.st]-lvl[a.st]||(a.eff??9)-(b.eff??9));
   return {list,avgOc,avgRate,lvl};
 }
@@ -462,7 +462,6 @@ function render(){
     ['k-ocio','Horas paradas / ocioso',fmtH(a.ocio),pct(a.ocio),tot?a.ocio/tot:null],
     (()=>{const ms=st.m!=='all'?[st.m]:[...new Set(R.map(r=>r.m))];const disp=ms.reduce((x,m)=>x+dispOf(m),0);return ['k-q','Horas disponíveis',disp?fmtH(disp):'0h00',disp?`utilização ${pctS(a.prod/disp)} · ${st.period==='month'?bizDays()+' dias úteis':'jornada do dia'}`:(st.period==='day'?'sábado, domingo ou feriado: horas trabalhadas contam como hora extra':'sem jornada cadastrada')]})(),
     ['k-q','Quantidade produzida',fmtN(a.q),prodH?fmtN(prodH)+' un/h'+(cap?` · ${cap.label} ${fmtN(cap.val)}`:''):'sem produção'],
-    st.m==='all'?['k-q','Máquinas abaixo da meta',(()=>{const ms=D.audited.filter(m=>{const e=effOf(rows.filter(r=>r.m===m&&inScope(r,false)));return e!=null&&e<META});return ms.length})(),`meta de eficiência ${pctS(META)} · ${D.audited.length} máquinas auditadas`]:['k-q','Eficiência',(()=>{const e=effOf(R);return e==null?'—':pctS(e)})(),(()=>{const e=effOf(R);const eh=effHours(R);return e==null?'sem produção, setup ou acerto':(e>=META?'na meta':'abaixo da meta')+` de ${pctS(META)} · ${fmtH(eh.p)} de ${fmtH(eh.t)} (produção ${fmtH(eh.p)} + acerto ${fmtH(eh.a)} + setup ${fmtH(eh.s)})`})()],
     ['k-err','Erros pendentes',audited?nE:'—',audited?'já corrigidos foram removidos':'máquina sem auditoria']
   ].map(k=>`<div class="kpi ${k[0]}"><div class="lbl">${k[1]}</div><div class="v">${k[2]}</div><div class="s">${k[3]}</div>${k[4]!=null?`<div class="meter"><i style="width:${Math.min(100,k[4]*100).toFixed(1)}%"></i></div>`:''}</div>`).join('');
 
@@ -497,10 +496,10 @@ function render(){
   $('secMachines').hidden=st.m!=='all';
   if(st.m==='all'){
     const all=rows.filter(r=>inScope(r,false));
-    let h='<thead><tr><th>Máquina</th><th class="num">Produção</th><th class="num">Acerto</th><th class="num">Parado</th><th class="num">Produzido</th><th class="num">un/h</th><th>Eficiência</th><th class="num">Horas disp.</th><th class="num">Utilização</th><th class="num">Erros</th><th class="num">Atenção</th></tr></thead><tbody>';
+    let h='<thead><tr><th>Máquina</th><th class="num">Produção</th><th class="num">Acerto</th><th class="num">Parado</th><th class="num">Produzido</th><th class="num">un/h</th><th class="num">Horas disp.</th><th class="num">Utilização</th><th class="num">Erros</th><th class="num">Atenção</th></tr></thead><tbody>';
     machines.forEach(m=>{const rs=all.filter(r=>r.m===m);if(!rs.length)return;const g=agg(rs);const em=errs.filter(e=>e.m===m&&inScope(e,false));
       const ne=em.filter(e=>e.sev==='Erro').length;
-      h+=`<tr class="click" data-m="${esc(m)}"><td>${esc(m)}</td><td class="num">${fmtH(g.prod)}</td><td class="num">${fmtH(g.ac)}</td><td class="num">${fmtH(g.ocio)}</td><td class="num">${fmtN(g.q)}</td><td class="num">${g.prod?fmtN(g.q/g.prod):'—'}</td><td class="st">${effPill(effOf(rs))}</td><td class="num">${(()=>{const d=dispOf(m);return d?fmtH(d):(hdiaOf(m)?'0h00':'—')})()}</td><td class="num">${(()=>{const d=dispOf(m);return d?pctS(g.prod/d):(g.prod&&hdiaOf(m)?'hora extra':'—')})()}</td><td class="num">${AUD.has(m)?(ne?`<span class="pill p-Erro">${ne}</span>`:'0'):'—'}</td><td class="num">${AUD.has(m)?em.length-ne:'—'}</td></tr>`});
+      h+=`<tr class="click" data-m="${esc(m)}"><td>${esc(m)}</td><td class="num">${fmtH(g.prod)}</td><td class="num">${fmtH(g.ac)}</td><td class="num">${fmtH(g.ocio)}</td><td class="num">${fmtN(g.q)}</td><td class="num">${g.prod?fmtN(g.q/g.prod):'—'}</td><td class="num">${(()=>{const d=dispOf(m);return d?fmtH(d):(hdiaOf(m)?'0h00':'—')})()}</td><td class="num">${(()=>{const d=dispOf(m);return d?pctS(g.prod/d):(g.prod&&hdiaOf(m)?'hora extra':'—')})()}</td><td class="num">${AUD.has(m)?(ne?`<span class="pill p-Erro">${ne}</span>`:'0'):'—'}</td><td class="num">${AUD.has(m)?em.length-ne:'—'}</td></tr>`});
     $('tblMachines').innerHTML=h+'</tbody>';
     $('dispNote').textContent=st.period==='month'?`Horas disponíveis = (jornada diária da máquina − 1h de intervalo) × ${bizDays()} dias úteis (segunda a sexta, sem feriados) até o último dia com apontamento. Sábados trabalhados entram como hora extra e podem levar a utilização acima de 100%.`:(isBiz(st.day)?'Horas disponíveis = (jornada diária da máquina − 1h de intervalo) (aba Calendário/Parâmetros).':'Dia sem jornada (sábado, domingo ou feriado): as horas trabalhadas contam como hora extra.');
     $('tblMachines').querySelectorAll('tr.click').forEach(t=>t.onclick=()=>{st.m=t.dataset.m;render()});
@@ -569,9 +568,9 @@ function render(){
    $('olist').innerHTML=oh;$('olist').querySelectorAll('.mbtn').forEach(b=>b.onclick=()=>{st.op=b.dataset.o;render()});
    // table
    $('opsScope').textContent=(st.period==='month'?'Mês':'Dia')+' · '+(st.m==='all'?'todas as máquinas':st.m)+' · clique num operador para filtrar o painel';
-   $('tblOps').innerHTML=list.length?'<thead><tr><th>Status</th><th>Operador</th><th>Máquinas</th><th class="num">Horas apontadas</th><th class="num">% Produção</th><th class="num">Acerto</th><th class="num">% Ocioso</th><th class="num">Produzido</th><th class="num">un/h</th><th>Eficiência</th><th class="num">Tempo de setup</th><th class="num">Erros apont.</th></tr></thead><tbody>'+list.map(x=>`<tr class="click${st.op===x.o?' sel':''}" data-o="${esc(x.o)}"><td>${stP(x.st)}</td><td><b>${esc(x.o)}</b></td><td class="obs" style="font-style:normal;min-width:150px">${esc(x.ms.map(m=>m.replace('Corte e Vinco ','')).join(' · '))}</td><td class="num">${fmtH(x.t)}</td><td class="num">${pctS(x.pPr)}</td><td class="num">${fmtH(x.g.ac)}</td><td class="num">${dot(x.cOc)}${pctS(x.pOc)}</td><td class="num">${fmtN(x.g.q)}</td><td class="num">${x.g.prod?fmtN(x.g.q/x.g.prod):'—'}</td><td class="st">${effPill(x.eff)}</td><td class="num">${fmtH(x.su.h)}</td><td class="num">${dot(x.cEr)}${x.err}</td></tr>`).join('')+'</tbody>':'<tr><td><div class="empty">Sem apontamentos de operadores neste período.</div></td></tr>';
+   $('tblOps').innerHTML=list.length?'<thead><tr><th>Status</th><th>Operador</th><th>Máquinas</th><th class="num">Horas apontadas</th><th class="num">% Produção</th><th class="num">Acerto</th><th class="num">% Ocioso</th><th class="num">Produzido</th><th class="num">un/h</th><th class="num">Tempo de setup</th><th class="num">Erros apont.</th></tr></thead><tbody>'+list.map(x=>`<tr class="click${st.op===x.o?' sel':''}" data-o="${esc(x.o)}"><td>${stP(x.st)}</td><td><b>${esc(x.o)}</b></td><td class="obs" style="font-style:normal;min-width:150px">${esc(x.ms.map(m=>m.replace('Corte e Vinco ','')).join(' · '))}</td><td class="num">${fmtH(x.t)}</td><td class="num">${pctS(x.pPr)}</td><td class="num">${fmtH(x.g.ac)}</td><td class="num">${dot(x.cOc)}${pctS(x.pOc)}</td><td class="num">${fmtN(x.g.q)}</td><td class="num">${x.g.prod?fmtN(x.g.q/x.g.prod):'—'}</td><td class="num">${fmtH(x.su.h)}</td><td class="num">${dot(x.cEr)}${x.err}</td></tr>`).join('')+'</tbody>':'<tr><td><div class="empty">Sem apontamentos de operadores neste período.</div></td></tr>';
    $('tblOps').querySelectorAll('tr.click').forEach(r=>r.onclick=()=>{st.op=st.op===r.dataset.o?'all':r.dataset.o;render()});
-   $('opsNote').textContent=`Eficiência = tempo de produção ÷ (tempo de produção + tempo de setup + tempo de acerto), meta ${pctS(META)}; "perto da meta" = até 15 pontos abaixo. % Ocioso e erros comparados com a média da equipe no período (ocioso ${pctS(avgOc)}, ${avgRate.toFixed(1)} erros a cada 100 apontamentos). Setups contados como na seção "Setup por máquina", atribuídos ao operador que iniciou o acerto. Status = o pior dos três.`;
+   $('opsNote').textContent=`% Ocioso e erros comparados com a média da equipe no período (ocioso ${pctS(avgOc)}, ${avgRate.toFixed(1)} erros a cada 100 apontamentos). Tempo de setup = paradas classificadas como "Setup e troca de serviço". Status = o pior entre % ocioso e erros.`;
    // card
    const x=list.find(y=>y.o===st.op);$('secOpCard').hidden=st.op==='all';
    if(st.op!=='all'){
@@ -579,7 +578,6 @@ function render(){
      const lab={Na:'Dentro',At:'Atenção',Ab:'Crítico'};
      const card=(c,t,v,s)=>`<div class="opc"><div class="lbl">${t}</div><div class="v">${v}</div>${c?`<span class="pill p-${c}">${lab[c]}</span>`:''}<div class="s">${s}</div></div>`;
      $('opCards').innerHTML=x?[
-       card(x.cEf,'Eficiência',x.eff==null?'—':pctS(x.eff),x.eff==null?'sem produção, setup ou acerto no período':`meta ${pctS(META)} · ${x.g.prod?fmtN(x.g.q/x.g.prod):0} un/h`),
        card(x.cOc,'% do tempo ocioso',pctS(x.pOc),`média da equipe ${pctS(avgOc)} · ${fmtH(x.g.ocio)} paradas`),
        card(x.cEr,'Erros de apontamento',x.err,`${x.rate.toFixed(1)} a cada 100 apontamentos · média ${avgRate.toFixed(1)}`),
        card(null,'Produção',pctS(x.pPr),`${fmtH(x.g.prod)} produzindo · ${fmtN(x.g.q)} un`),
