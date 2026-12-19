@@ -8,22 +8,22 @@
 <style>
 /* Layout: sticky control bar (calendário + máquinas) à esquerda, painel de leitura à direita; empilha no celular */
 :root{
-  --bg:#f3f5f7; --panel:#ffffff; --ink:#18222c; --muted:#5d6b78; --line:#dfe4ea; --soft:#eef1f4;
-  --accent:#0a7fa3; --accent-ink:#ffffff;
-  --prod:#1f9d6b; --ocio:#9aa7b4; --acerto:#3f6fd8;
-  --err:#c8336a; --warn:#d79a00; --warn-bg:#fff5d6; --err-bg:#fbe5ee;
+  --bg:#f2f4f8; --panel:#ffffff; --ink:#1b2433; --muted:#595f6b; --line:#dde2ea; --soft:#eef1f6;
+  --accent:#1f3864; --accent-ink:#ffffff; --brand:#1f3864; --brand-2:#2f5597;
+  --prod:#2e7d32; --ocio:#a5a5a5; --acerto:#2f5597;
+  --err:#c0392b; --warn:#a86e00; --warn-bg:#fdf3dc; --err-bg:#f9e3e0;
   --f-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
   --f-body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
   --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0f151b; --panel:#17202a; --ink:#e6edf3; --muted:#93a2b1; --line:#2a3642; --soft:#1e2933;
-  --accent:#38b6dc; --accent-ink:#06202a; --prod:#3cc48d; --ocio:#5d6c7b; --acerto:#6f95f0;
-  --err:#ef6a9a; --warn:#f0bd3a; --warn-bg:#3a3014; --err-bg:#3d1a28; color-scheme:dark}}
+  --bg:#0d1422; --panel:#151f33; --ink:#e6ebf3; --muted:#9aa6b8; --line:#26324a; --soft:#1b2740;
+  --accent:#8fb0f0; --accent-ink:#0d1422; --brand:#1f3864; --brand-2:#2f5597; --prod:#4caf50; --ocio:#7c8696; --acerto:#6f9be8;
+  --err:#ef7a6c; --warn:#f0b429; --warn-bg:#3a2e10; --err-bg:#3d1c1a; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#0f151b; --panel:#17202a; --ink:#e6edf3; --muted:#93a2b1; --line:#2a3642; --soft:#1e2933;
-  --accent:#38b6dc; --accent-ink:#06202a; --prod:#3cc48d; --ocio:#5d6c7b; --acerto:#6f95f0;
-  --err:#ef6a9a; --warn:#f0bd3a; --warn-bg:#3a3014; --err-bg:#3d1a28; color-scheme:dark}
+  --bg:#0d1422; --panel:#151f33; --ink:#e6ebf3; --muted:#9aa6b8; --line:#26324a; --soft:#1b2740;
+  --accent:#8fb0f0; --accent-ink:#0d1422; --brand:#1f3864; --brand-2:#2f5597; --prod:#4caf50; --ocio:#7c8696; --acerto:#6f9be8;
+  --err:#ef7a6c; --warn:#f0b429; --warn-bg:#3a2e10; --err-bg:#3d1c1a; color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
 .wrap{max-width:1400px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -234,6 +234,17 @@ body{margin:0}
 .dchart .gl{stroke:var(--line);stroke-width:1}
 .ptip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--bg);font:500 .78rem var(--f-body);padding:6px 9px;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.2);max-width:260px}
 .ptip[hidden]{display:none}
+/* cores da gráfica (padrão da planilha Dashboard) */
+.topbar{background:var(--brand);border-bottom:0;color:#fff}
+.topbar h1{color:#fff}
+.topbar h1 small{color:rgba(255,255,255,.72)}
+.topbar .logo{background:#fff;color:var(--brand)}
+.topbar .seg{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18)}
+.topbar .seg button{color:rgba(255,255,255,.78)}
+.topbar .seg button[aria-pressed="true"]{background:#fff;color:var(--brand)}
+.topbar button:focus-visible{outline-color:#fff}
+thead th{background:color-mix(in srgb,var(--brand-2) 8%,var(--panel));color:var(--ink)}
+.tw.tall thead th{background:color-mix(in srgb,var(--brand-2) 8%,var(--panel))}
 @media (prefers-reduced-motion:no-preference){.bar .t i,.rk .mini i{transition:width .3s ease}}
 </style>
 </head><body>
@@ -295,7 +306,7 @@ body{margin:0}
         <div class="tw"><table id="tblMachines"></table></div>
       </section>
       <section class="box" id="secTimeline">
-        <div class="sec-h"><h2>Linha do tempo do dia</h2><span class="lbl">Contorno rosa = erro · tracejado amarelo = atenção · listrado = linha excluída</span></div>
+        <div class="sec-h"><h2>Linha do tempo do dia</h2><span class="lbl">Contorno vermelho = erro · tracejado amarelo = atenção · listrado = linha excluída</span></div>
         <div class="tl"><div class="tl-in" id="timeline"></div></div>
         <div class="legend"><span><i style="background:var(--prod)"></i>Produção</span><span><i style="background:var(--acerto)"></i>Acerto</span><span><i style="background:var(--ocio)"></i>Ocioso / parada</span></div>
       </section>
