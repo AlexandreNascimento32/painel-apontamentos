@@ -542,8 +542,7 @@ function render(){
     (()=>{const su=effHours(R).s;return ['k-ac','Tempo de setup',fmtH(su),tot?pct(su)+' · paradas de setup e troca de serviço':'—',tot?su/tot:null]})(),
     ['k-ocio','Horas paradas / ocioso',fmtH(a.ocio),pct(a.ocio),tot?a.ocio/tot:null],
     (()=>{const ms=st.m!=='all'?[st.m]:[...new Set(R.map(r=>r.m))];const disp=ms.reduce((x,m)=>x+dispOf(m),0);return ['k-q','Horas disponíveis',disp?fmtH(disp):'0h00',disp?`utilização ${pctS(a.prod/disp)} · ${st.period==='month'?bizDays()+' dias úteis':'jornada do dia'}`:(st.period==='day'?'sábado, domingo ou feriado: horas trabalhadas contam como hora extra':'sem jornada cadastrada')]})(),
-    ['k-q','Quantidade produzida',fmtN(a.q),prodH?fmtN(prodH)+' un/h'+(cap?` · ${cap.label} ${fmtN(cap.val)}`:''):'sem produção'],
-    ['k-err','Erros pendentes',audited?nE:'—',audited?'erros de apontamento em aberto':'máquina sem auditoria']
+    ['k-q','Quantidade produzida',fmtN(a.q),prodH?fmtN(prodH)+' un/h'+(cap?` · ${cap.label} ${fmtN(cap.val)}`:''):'sem produção']
   ].map(k=>`<div class="kpi ${k[0]}"><div class="lbl">${k[1]}</div><div class="v">${k[2]}</div><div class="s">${k[3]}</div>${k[4]!=null?`<div class="meter"><i style="width:${Math.min(100,k[4]*100).toFixed(1)}%"></i></div>`:''}</div>`).join('');
 
   // mix + chips + badge
