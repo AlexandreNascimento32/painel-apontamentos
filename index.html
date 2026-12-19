@@ -210,6 +210,30 @@ body{margin:0}
  .cal-note{display:none}
 }
 .sec-h h2::before{content:"";width:4px;height:1em;border-radius:2px;background:var(--accent)}
+/* paradas */
+.pctrl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.pctrl .seg{flex-wrap:wrap}
+.pkpis{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:14px;font-size:.82rem;color:var(--muted)}
+.pkpis b{display:block;font:600 1.35rem var(--f-display);color:var(--ink);font-variant-numeric:tabular-nums}
+.pareto{display:flex;flex-direction:column;gap:2px}
+.pb{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,2.4fr) 112px;gap:12px;align-items:center;padding:5px 6px;border-radius:6px;cursor:pointer;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;width:100%}
+.pb:hover,.pb:focus-visible{background:var(--soft)}
+.pb .n{font-size:.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pb .t{height:16px;position:relative}
+.pb .t i{position:absolute;left:0;top:0;bottom:0;border-radius:0 4px 4px 0;background:var(--ocio);min-width:2px}
+.pb:hover .t i{background:var(--accent)}
+.pb .val{font:500 .8rem var(--f-mono);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pb .val small{color:var(--muted);font-size:.72rem;margin-left:6px}
+.pb.static{cursor:default}
+@media (max-width:600px){.pb{grid-template-columns:minmax(0,1fr) 92px;row-gap:3px}.pb .t{grid-column:1/-1;grid-row:2}.pb .val small{display:none}}
+.dchart{position:relative}
+.dchart svg{display:block;max-width:100%;height:auto;overflow:visible}
+.dchart rect.c{fill:var(--ocio)}
+.dchart rect.c.hv,.dchart rect.c.on{fill:var(--accent)}
+.dchart .ax{font:10px var(--f-mono);fill:var(--muted)}
+.dchart .gl{stroke:var(--line);stroke-width:1}
+.ptip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--bg);font:500 .78rem var(--f-body);padding:6px 9px;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.2);max-width:260px}
+.ptip[hidden]{display:none}
 @media (prefers-reduced-motion:no-preference){.bar .t i,.rk .mini i{transition:width .3s ease}}
 </style>
 </head><body>
@@ -258,6 +282,7 @@ body{margin:0}
       <nav class="tabs" role="tablist" aria-label="Seções do painel" id="tabs">
         <button class="tab" role="tab" data-t="geral">Visão geral</button>
         <button class="tab" role="tab" data-t="maquinas">Máquinas</button>
+        <button class="tab" role="tab" data-t="paradas">Paradas</button>
         <button class="tab" role="tab" data-t="operadores">Operadores</button>
         <button class="tab" role="tab" data-t="erros">Erros <span class="badge" id="tabErrN">0</span></button>
         <button class="tab" role="tab" data-t="apontamentos">Apontamentos</button>
@@ -276,7 +301,7 @@ body{margin:0}
       </section>
       <div class="cols">
         <section class="box">
-          <div class="sec-h"><h2 id="motTitle">Horas ociosas por classificação</h2><div class="seg" role="group" aria-label="Agrupar paradas"><button id="gCls" aria-pressed="true">Classificação</button><button id="gMot" aria-pressed="false">Motivo</button></div></div>
+          <div class="sec-h"><h2 id="motTitle" style="cursor:pointer" title="Abrir estratificação" onclick="location.hash='paradas'">Horas ociosas por classificação</h2><div class="seg" role="group" aria-label="Agrupar paradas"><button id="gCls" aria-pressed="true">Classificação</button><button id="gMot" aria-pressed="false">Motivo</button></div></div>
           <div class="bars" id="motivos"></div>
         </section>
         <section class="box">
@@ -296,6 +321,25 @@ body{margin:0}
         <div class="sec-h"><h2>Tempo de setup por máquina</h2><span class="lbl" id="setupScope"></span></div>
         <div class="tw"><table id="tblSetup"></table></div>
         <p class="note">Tempo de setup = soma das paradas classificadas como "Setup e troca de serviço" (setup, troca de serviço, emborrachar faca, troca de blanqueta etc.). % do tempo = tempo de setup ÷ total de horas apontadas da máquina. Tempo de acerto aparece ao lado para comparação.</p>
+      </section>
+      </div>
+
+      <div class="pane" id="pane-paradas" hidden>
+      <section class="box" id="secParadas">
+        <div class="sec-h"><h2>Estratificação das paradas ociosas</h2><span class="lbl" id="parScope"></span></div>
+        <div class="pctrl">
+          <div class="seg" role="group" aria-label="Estratificar por" id="parBy">
+            <button data-g="cls">Classificação</button><button data-g="mot">Motivo</button><button data-g="m">Máquina</button><button data-g="op">Operador</button><button data-g="d">Dia</button>
+          </div>
+          <div class="fchips" id="parChips"></div>
+        </div>
+        <div class="pkpis" id="parKpis"></div>
+        <div id="parChart"></div>
+        <p class="note" id="parNote"></p>
+      </section>
+      <section class="box">
+        <div class="sec-h"><h2 id="parTblTitle">Tabela da estratificação</h2><span class="lbl">Pareto: do maior para o menor</span></div>
+        <div class="tw"><table id="tblPar"></table></div>
       </section>
       </div>
 
@@ -368,10 +412,10 @@ const audDays=[...new Set(rows.filter(r=>AUD.has(r.m)).map(r=>r.d))].sort();cons
 const LASTD=audDays[audDays.length-1]||days[days.length-1];
 const st={day:lastAud,m:'all',op:'all',period:'day',sev:'all',grp:'cls'};
 try{const s=JSON.parse(localStorage.getItem('apont-st-'+MK)||'{}');if(days.includes(s.day))st.day=s.day;if(s.m&&(s.m==='all'||machines.includes(s.m)))st.m=s.m;if(s.period)st.period=s.period;if(s.op&&(s.op==='all'||rows.some(r=>r.op===s.op)))st.op=s.op}catch(e){}
-let TAB=(location.hash||'').slice(1);if(!['geral','maquinas','operadores','erros','apontamentos'].includes(TAB))TAB='geral';
+let TAB=(location.hash||'').slice(1);if(!['geral','maquinas','paradas','operadores','erros','apontamentos'].includes(TAB))TAB='geral';
 function showTab(t,push){TAB=t;document.querySelectorAll('#tabs .tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));document.querySelectorAll('.pane').forEach(p=>p.hidden=p.id!=='pane-'+t);if(push){try{history.replaceState(null,'','#'+t)}catch(e){}}}
-document.querySelectorAll('#tabs .tab').forEach(b=>b.onclick=()=>{showTab(b.dataset.t,true);const tb=$('tabs');if(tb.getBoundingClientRect().top<0||window.scrollY>tb.offsetTop)window.scrollTo({top:tb.offsetTop-8})});
-window.onhashchange=()=>{const t=location.hash.slice(1);if(document.getElementById('pane-'+t))showTab(t)};
+document.querySelectorAll('#tabs .tab').forEach(b=>b.onclick=()=>{showTab(b.dataset.t,true);render();const tb=$('tabs');if(tb.getBoundingClientRect().top<0||window.scrollY>tb.offsetTop)window.scrollTo({top:tb.offsetTop-8})});
+window.onhashchange=()=>{const t=location.hash.slice(1);if(document.getElementById('pane-'+t)){showTab(t);render()}};
 showTab(TAB);
 let SIDE=st.op!=='all'?'ops':'mach';
 function sideTab(s){SIDE=s;$('sMach').setAttribute('aria-pressed',s==='mach');$('sOps').setAttribute('aria-pressed',s==='ops');$('mlist').hidden=s!=='mach';$('olist').hidden=s!=='ops'}
@@ -391,6 +435,7 @@ function renderCal(){
 }
 $('prevDay').onclick=()=>{const i=days.indexOf(st.day);if(i>0){st.day=days[i-1];st.period='day';render()}};
 $('nextDay').onclick=()=>{const i=days.indexOf(st.day);if(i<days.length-1){st.day=days[i+1];st.period='day';render()}};
+$('parBy').querySelectorAll('button').forEach(b=>b.onclick=()=>{st.pg=b.dataset.g;if(st.pg==='cls')st.pcls=null;render()});
 $('gCls').onclick=()=>{st.grp='cls';render()};$('gMot').onclick=()=>{st.grp='mot';render()};
 $('pDay').onclick=()=>{st.period='day';render()};$('pMonth').onclick=()=>{st.period='month';render()};
 $('sevFilter').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{st.sev=b.dataset.sev;render()});
@@ -587,6 +632,49 @@ function render(){
    }
   }
 
+  // paradas ociosas (estratificação)
+  {const G=st.pg||'cls';const CL=D.classif||{};const clsOf=r=>CL[r.mot]||'Sem classificação';
+   const PB=G==='d'?rows.filter(r=>(st.m==='all'||r.m===st.m)&&(st.op==='all'||r.op===st.op)):R;const PR=PB.filter(r=>!r.excl&&r.tipo==='Ocioso'&&(!st.pcls||clsOf(r)===st.pcls));
+   const keyOf={cls:clsOf,mot:r=>r.mot||'Não informado',m:r=>r.m,op:r=>r.op,d:r=>r.d}[G];
+   const by={};PR.forEach(r=>{const k=keyOf(r);const o=by[k]=by[k]||{h:0,n:0};o.h+=r.h;o.n++});
+   const TOT=PR.reduce((x,r)=>x+r.h,0),N=PR.length;
+   $('parBy').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.g===G));
+   $('parScope').textContent=(st.period==='month'||G==='d'?'Mês inteiro':'Dia '+st.day.slice(8)+'/'+MM)+' · '+(st.m==='all'?'todas as máquinas':st.m)+(st.op!=='all'?' · '+st.op:'');
+   $('parChips').innerHTML=st.pcls?`<button class="fchip" id="parClr">Classificação: <b>${esc(st.pcls)}</b><span class="x" aria-hidden="true">✕</span></button>`:'';
+   if(st.pcls)$('parClr').onclick=()=>{st.pcls=null;render()};
+   const lst=Object.entries(by);const top=lst.slice().sort((a,b)=>b[1].h-a[1].h)[0];
+   const nmG={cls:'classificação',mot:'motivo',m:'máquina',op:'operador',d:'dia'}[G];
+   const dl=k=>G==='d'?`${WD[new Date(k+'T12:00').getDay()]} ${k.slice(8)}/${MM}`:k;
+   $('parKpis').innerHTML=N?`<span><b>${fmtH(TOT)}</b>horas paradas</span><span><b>${N}</b>ocorrências</span><span><b>${fmtH(TOT/N)}</b>média por ocorrência</span><span><b>${top?esc(dl(top[0])):'—'}</b>maior ${nmG} · ${top&&TOT?Math.round(top[1].h/TOT*100):0}%</span>`:'';
+   const tip=$('parTip')||(()=>{const t=document.createElement('div');t.id='parTip';t.className='ptip';t.hidden=true;document.body.appendChild(t);return t})();
+   const showTip=(ev,html)=>{tip.innerHTML=html;tip.hidden=false;const x=Math.min(ev.clientX+12,innerWidth-tip.offsetWidth-8),y=ev.clientY-tip.offsetHeight-10;tip.style.left=x+'px';tip.style.top=(y<4?ev.clientY+14:y)+'px'};
+   const hideTip=()=>{tip.hidden=true};
+   const drill=k=>{if(G==='cls'){st.pcls=k;st.pg='mot'}else if(G==='m'){st.m=k}else if(G==='op'){st.op=k}else if(G==='d'){st.day=k;st.period='day'}render()};
+   let sorted;
+   if(!N){$('parChart').innerHTML='<div class="empty">Nenhuma parada ociosa neste filtro.</div>';sorted=[]}
+   else if(G==='d'){
+     sorted=lst.slice().sort((a,b)=>a[0].localeCompare(b[0]));
+     const ks=days.filter(k=>k<=LASTD);const mx=Math.max(...sorted.map(x=>x[1].h));const W=Math.max(280,$('parChart').clientWidth||640),H=220,pb=22,pt=10,gx=34;const bw=(W-gx)/ks.length;
+     const step=mx>80?20:mx>40?10:mx>16?4:mx>8?2:1;let g='';for(let v=0;v<=mx;v+=step){const y=H-pb-(v/mx)*(H-pb-pt);g+=`<line class="gl" x1="${gx}" x2="${W}" y1="${y}" y2="${y}"/><text class="ax" x="${gx-6}" y="${y+3}" text-anchor="end">${v}h</text>`}
+     let c='';ks.forEach((k,i)=>{const o=by[k];const h=o?o.h:0;const bh=mx?h/mx*(H-pb-pt):0;const x=gx+i*bw+bw*.18,w=bw*.64;
+       c+=`<rect class="c${st.period==='day'&&st.day===k?' on':''}" data-k="${k}" x="${x}" y="${H-pb-bh}" width="${w}" height="${Math.max(bh,h?1:0)}" rx="3"/><rect data-k="${k}" x="${gx+i*bw}" y="${pt}" width="${bw}" height="${H-pt}" fill="transparent"/>`;
+       if(ks.length<=16||i%2===0)c+=`<text class="ax" x="${gx+i*bw+bw/2}" y="${H-6}" text-anchor="middle">${k.slice(8)}</text>`});
+     $('parChart').innerHTML=`<div class="dchart"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Horas paradas por dia">${g}${c}</svg></div>`;
+     $('parChart').querySelectorAll('rect[data-k]').forEach(r=>{const k=r.dataset.k,o=by[k];r.style.cursor='pointer';
+       const bar=$('parChart').querySelector(`rect.c[data-k="${k}"]`);r.onmouseenter=()=>bar&&bar.classList.add('hv');r.addEventListener('mouseleave',()=>bar&&bar.classList.remove('hv'));r.onmousemove=ev=>showTip(ev,`<b>${dl(k)}</b><br>${o?fmtH(o.h)+' parado · '+o.n+' ocorrências':'sem paradas'}`);r.onmouseleave=hideTip;r.onclick=()=>{hideTip();drill(k)}});
+   }else{
+     sorted=lst.slice().sort((a,b)=>b[1].h-a[1].h);const mx=sorted[0][1].h;const SHOW=G==='mot'?15:20;
+     const canDrill=G!=='mot';
+     $('parChart').innerHTML='<div class="pareto">'+sorted.slice(0,SHOW).map(([k,o])=>`<button class="pb${canDrill?'':' static'}" data-k="${esc(k)}"><span class="n">${esc(dl(k))}</span><span class="t"><i style="width:${o.h/mx*100}%"></i></span><span class="val">${fmtH(o.h)}<small>${Math.round(o.h/TOT*100)}%</small></span></button>`).join('')+'</div>'+(sorted.length>SHOW?`<p class="note">Mostrando os ${SHOW} maiores de ${sorted.length}. A tabela abaixo tem todos.</p>`:'');
+     $('parChart').querySelectorAll('.pb').forEach(b=>{const k=b.dataset.k,o=by[k];
+       b.onmousemove=ev=>showTip(ev,`<b>${esc(k)}</b><br>${fmtH(o.h)} · ${Math.round(o.h/TOT*100)}% das paradas<br>${o.n} ocorrências · média ${fmtH(o.h/o.n)}`);b.onmouseleave=hideTip;
+       if(canDrill)b.onclick=()=>{hideTip();drill(k)}});
+   }
+   $('parNote').textContent=N?{cls:'Clique numa classificação para abrir os motivos dela.',mot:st.pcls?'Motivos dentro da classificação escolhida. Clique no ✕ acima para voltar a todas.':'Motivos como estão apontados na planilha.',m:'Clique numa máquina para filtrar o painel por ela.',op:'Clique num operador para filtrar o painel por ele.',d:'Clique num dia para abrir esse dia no painel.'}[G]+' Paradas ociosas = linhas com tipo "Ocioso" (inclui setup, intervalo e demais paradas); linhas excluídas ficam de fora.':'';
+   $('parTblTitle').textContent='Paradas por '+nmG;
+   let acc=0;const ts=G==='d'?sorted:sorted;const tsP=lst.slice().sort((a,b)=>b[1].h-a[1].h);
+   $('tblPar').innerHTML=tsP.length?`<thead><tr><th>${nmG[0].toUpperCase()+nmG.slice(1)}</th><th class="num">Horas</th><th class="num">% do total</th><th class="num">% acumulado</th><th class="num">Ocorrências</th><th class="num">Média</th></tr></thead><tbody>`+tsP.map(([k,o])=>{acc+=o.h;return `<tr><td>${esc(dl(k))}</td><td class="num">${fmtH(o.h)}</td><td class="num">${pctS(o.h/TOT)}</td><td class="num">${pctS(acc/TOT)}</td><td class="num">${o.n}</td><td class="num">${fmtH(o.h/o.n)}</td></tr>`}).join('')+`<tr style="font-weight:600"><td>Total</td><td class="num">${fmtH(TOT)}</td><td class="num">100%</td><td></td><td class="num">${N}</td><td class="num">${fmtH(TOT/N)}</td></tr></tbody>`:'<tr><td><div class="empty">Nenhuma parada ociosa neste filtro.</div></td></tr>';
+  }
   // motivos
   $('gCls').setAttribute('aria-pressed',st.grp==='cls');$('gMot').setAttribute('aria-pressed',st.grp==='mot');
   $('motTitle').textContent=st.grp==='cls'?'Horas ociosas por classificação':'Horas paradas por motivo';
