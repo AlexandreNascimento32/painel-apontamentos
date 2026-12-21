@@ -20,8 +20,8 @@ for r in dez['rows']:
     if mo.lower() == 'setup': mo = 'Setup'
     r['mot'] = mo
     if r['tipo'] == '—': r['tipo'] = 'Produção' if mo=='Produção' else ('Acerto' if mo=='Setup' else 'Ocioso')
-    for k in ['row','cli','os','ajust']: r.pop(k, None)
-    r['serv'] = r['serv'][:60]; r['obs'] = ''
+    for k in ['row','os','ajust']: r.pop(k, None)
+    r['serv'] = r['serv'][:60]; r['cli'] = r.get('cli','')[:40]; r['obs'] = ''
 errs = [dict(e) for e in dez['errs'] if e['pend']]
 for e in errs: e.pop('pend', None)
 P = set(ref['params'])
